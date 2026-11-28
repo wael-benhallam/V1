@@ -4,9 +4,12 @@
   "outputDirectory": ".",
   "rewrites": [
     { "source": "/radar", "destination": "/index.html" },
-    { "source": "/merci", "destination": "/merci.html" }
+    { "source": "/merci", "destination": "/merci.html" },
+    { "source": "/a/:siren", "destination": "/audit.html" }
   ],
   "headers": [
-    { "source": "/merci(.html)?", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] }
+    { "source": "/merci(.html)?", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] },
+    { "source": "/a/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/audit(.html)?", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] }
   ]
 }

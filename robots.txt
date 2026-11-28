@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+Disallow: /a/
+Disallow: /audit.html
 
 Sitemap: https://www.bistouri.app/sitemap.xml

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Audit créations de sociétés · bistouri</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500&display=swap" rel="stylesheet">
+  <style>
+    :root { --paper:#F5F1E8; --card:#FBF9F4; --ink:#17160F; --ink-2:#34322A; --mute:#625E54; --line:#D6CEBB;
+            --forest:#1E3A2A; --forest-2:#2C5139; --mark:#DCE5B5; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.55 "IBM Plex Sans", system-ui, sans-serif; }
+    main { max-width:760px; margin:0 auto; padding:32px 16px 64px; }
+    .marque { font:500 13px "IBM Plex Mono", monospace; color:var(--mute); letter-spacing:.04em; }
+    h1 { font:500 clamp(28px, 6vw, 42px)/1.15 "Newsreader", Georgia, serif; margin:14px 0 10px; text-wrap:balance; }
+    h2 { font:500 22px/1.25 "Newsreader", Georgia, serif; margin:0 0 14px; }
+    .sous { color:var(--mute); margin:0 0 28px; }
+    .carte { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px; margin:0 0 18px; }
+    .chiffres { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:12px; }
+    .chiffres div { border-left:3px solid var(--forest); padding:2px 0 2px 12px; }
+    .chiffres b { display:block; font:500 26px "IBM Plex Mono", monospace; }
+    .chiffres span { color:var(--mute); font-size:14px; }
+    .barre { display:grid; grid-template-columns:minmax(0, 1fr) 46px; gap:4px 10px; align-items:center; margin:0 0 10px; font-size:15px; }
+    .barre i { grid-column:1 / -1; height:8px; border-radius:4px; background:var(--forest-2); display:block; }
+    .barre em { font:500 14px "IBM Plex Mono", monospace; font-style:normal; text-align:right; }
+    table { width:100%; border-collapse:collapse; font-size:14px; }
+    td, th { text-align:left; padding:9px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+    th { color:var(--mute); font-weight:500; font-size:13px; }
+    td:first-child { font-family:"IBM Plex Mono", monospace; white-space:nowrap; color:var(--mute); }
+    .flou td { filter:blur(4px); user-select:none; }
+    .valeur { background:var(--mark); border-color:#c9d49c; }
+    .valeur b { font-family:"IBM Plex Mono", monospace; }
+    .cta { background:var(--forest); color:#fff; border-color:var(--forest); }
+    .cta h2 { color:#fff; }
+    .cta a.bouton { display:inline-block; margin:6px 10px 0 0; padding:11px 18px; border-radius:8px; background:#fff;
+                    color:var(--forest); font-weight:600; text-decoration:none; }
+    .note { color:var(--mute); font-size:13px; }
+    .cta .note { color:#cfdccf; }
+    @media (max-width:560px) { .masque { display:none; } }
+  </style>
+</head>
+<body>
+<main>
+  <div class="marque">BISTOURI · AUDIT</div>
+  <h1 id="titre">Calcul en cours…</h1>
+  <p class="sous" id="sous">Lecture des annonces officielles du BODACC.</p>
+  <div id="contenu"></div>
+</main>
+<script>
+// Même requête et même filtre que prospection/cabinets.py (creations, est_societe) : la page et l'e-mail citent le même nombre.
+const JOURS = 90, PANIER = 1500, TAUX = 0.02;
+const CONTACT = "radar@bistouri-radar.fr", TEL = "";
+const BODACC = "https://bodacc-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/annonces-commerciales/records";
+const SIREN = (location.pathname.match(/\d{9}/) || [new URLSearchParams(location.search).get("s") || ""])[0];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const nb = n => n.toLocaleString("fr-FR");
+const json = s => { try { return typeof s === "string" ? JSON.parse(s) : (s || {}); } catch { return {}; } };
+const un = x => Array.isArray(x) ? x[0] || {} : x || {};
+
+function jourIso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+
+function estSociete(x) {
+  const p = un(json(x.listepersonnes).personne);
+  const cat = (json(x.acte).creation || {}).categorieCreation || "";
+  return p.typePersonne === "pm" && cat.startsWith("Immatriculation d'une personne morale");
+}
+
+const PETITS = new Set(["sur", "sous", "le", "la", "les", "de", "du", "des", "en", "et", "lès", "d", "l"]);
+function ou(cp, commune) {
+  if (cp.startsWith("75") && cp.length === 5) {
+    const n = cp === "75116" ? 16 : parseInt(cp.slice(3), 10);
+    return n === 1 ? "dans le 1er" : `dans le ${n}e`;
+  }
+  const c = (commune || "").replace(/\s+\d+$/, "").toLowerCase().split(/([ -])/)
+    .map((m, i) => (i && PETITS.has(m)) ? m : m.charAt(0).toUpperCase() + m.slice(1)).join("");
+  if (c.startsWith("Le ")) return "au " + c.slice(3);
+  if (c.startsWith("Les ")) return "aux " + c.slice(4);
+  return "à " + c;
+}
+
+function forme(f) {
+  f = (f || "").toLowerCase();
+  if (f.includes("actions simplifiée")) return "SAS / SASU";
+  if (f.includes("responsabilité limitée")) return "SARL / EURL";
+  if (f.includes("civile immobilière")) return "SCI";
+  return "Autre forme";
+}
+
+const SECTEURS = [
+  ["Holdings", /holding|prise de participation|participations? (financi|dans)/],
+  ["Immobilier", /immobili|location de (biens|locaux)|marchand de biens|lotissement/],
+  ["BTP et rénovation", /b[âa]timent|travaux|r[ée]novation|construction|plomberie|[ée]lectricit|peinture|ma[çc]onnerie|menuiserie/],
+  ["Restauration et commerce", /restaura|traiteur|caf[ée]|\bbar\b|boulanger|alimentaire|commerce de d[ée]tail|vente (au d[ée]tail|en ligne)|e-commerce|boutique|pr[êe]t-[àa]-porter/],
+  ["Conseil, tech et digital", /conseil|consulting|logiciel|informatique|num[ée]rique|digital|marketing|communication|d[ée]veloppement d.applications|formation/],
+  ["Santé, beauté, sport", /sant[ée]|m[ée]dical|param[ée]dical|esth[ée]tique|beaut[ée]|coiffure|bien-[êe]tre|sport/],
+  ["Transport et livraison", /transport|vtc|taxi|livraison|logistique|d[ée]m[ée]nagement/],
+];
+function secteur(x) {
+  const e = un(json(x.listeetablissements).etablissement);
+  const a = (Array.isArray(e.activite) ? e.activite.join(" ") : e.activite || "").toLowerCase();
+  return (SECTEURS.find(([, re]) => re.test(a)) || ["Autres activités"])[0];
+}
+function activite(x) {
+  const e = un(json(x.listeetablissements).etablissement);
+  let a = (Array.isArray(e.activite) ? e.activite.join(" ") : e.activite || "").replace(/^la soci[ée]t[ée] a pour objet[^:]*:\s*/i, "");
+  return a.length > 90 ? a.slice(0, 88).trim() + "…" : a;
+}
+
+async function cabinet() {
+  const r = await fetch(`https://recherche-entreprises.api.gouv.fr/search?q=${SIREN}&per_page=5`);
+  return ((await r.json()).results || []).find(x => x.siren === SIREN);
+}
+
+async function creations(cp) {
+  const d = new Date(); d.setDate(d.getDate() - JOURS);
+  const where = `familleavis="creation" and cp="${cp}" and dateparution>="${jourIso(d)}"`;
+  const page = async offset => {
+    const q = new URLSearchParams({ select: "commercant,dateparution,listepersonnes,acte,listeetablissements",
+                                    where, order_by: "dateparution desc", limit: 100, offset });
+    const r = await fetch(`${BODACC}?${q}`);
+    if (!r.ok) throw new Error("BODACC indisponible");
+    return r.json();
+  };
+  const premiere = await page(0);
+  const total = Math.min(premiere.total_count || 0, 2000);
+  const suite = [];
+  for (let offset = 100; offset < total; offset += 100) suite.push(page(offset));
+  const pages = [premiere, ...(await Promise.all(suite))];
+  return pages.flatMap(p => (p.results || []).filter(estSociete));
+}
+
+function compte(liste, f) {
+  const m = new Map();
+  liste.forEach(x => m.set(f(x), (m.get(f(x)) || 0) + 1));
+  return [...m].sort((a, b) => b[1] - a[1]);
+}
+
+async function main() {
+  if (!/^\d{9}$/.test(SIREN)) throw new Error("lien incomplet");
+  const c = await cabinet();
+  if (!c) throw new Error("cabinet introuvable");
+  const sg = c.siege || {}, cp = sg.code_postal || "";
+  const liste = await creations(cp);
+  const N = liste.length, zone = ou(cp, sg.libelle_commune);
+  const nom = c.nom_raison_sociale || c.nom_complet;
+  document.title = `${N} sociétés créées ${zone} · ${nom}`;
+  $("titre").textContent = `${nb(N)} sociétés créées ${zone} en ${JOURS} jours`;
+  $("sous").innerHTML = `Préparé pour <b>${esc(nom)}</b>, ${esc(sg.adresse)}. Source : annonces officielles du BODACC, `
+    + `lues en direct le ${new Date().toLocaleDateString("fr-FR")}. Sociétés uniquement (hors entrepreneurs individuels).`;
+
+  const formes = compte(liste, x => forme(un(json(x.listepersonnes).personne).formeJuridique));
+  const secteurs = compte(liste, secteur).sort((a, b) => (a[0] === "Autres activités") - (b[0] === "Autres activités"));
+  const max = secteurs.length ? secteurs[0][1] : 1;
+  const k = Math.max(1, Math.round(N * TAUX));
+  const visibles = liste.slice(0, 6), floues = liste.slice(6, 9);
+  const ligne = x => `<tr><td>${esc(new Date(x.dateparution).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }))}</td>`
+    + `<td><b>${esc(x.commercant)}</b><br><span class="note">${esc(forme(un(json(x.listepersonnes).personne).formeJuridique))}</span></td>`
+    + `<td class="masque">${esc(activite(x))}</td></tr>`;
+  const sujet = encodeURIComponent(`Audit ${SIREN} : d'accord pour en parler`);
+
+  $("contenu").innerHTML = `
+    <section class="carte chiffres">
+      <div><b>${nb(N)}</b><span>sociétés en ${JOURS} jours</span></div>
+      ${formes.slice(0, 3).map(([f, n]) => `<div><b>${nb(n)}</b><span>${esc(f)}</span></div>`).join("")}
+    </section>
+    <section class="carte">
+      <h2>Par activité</h2>
+      ${secteurs.map(([s, n]) => `<div class="barre"><span>${esc(s)}</span><em>${n}</em><i style="width:${Math.max(3, 100 * n / max)}%"></i></div>`).join("")}
+    </section>
+    <section class="carte">
+      <h2>Les plus récentes</h2>
+      <table><thead><tr><th>Date</th><th>Société</th><th class="masque">Activité déclarée</th></tr></thead>
+      <tbody>${visibles.map(ligne).join("")}</tbody><tbody class="flou">${floues.map(ligne).join("")}</tbody></table>
+      <p class="note">${N > 6 ? `Et ${nb(N - 6)} autres : la liste complète, avec un courrier prêt à envoyer à chacune, est livrée chaque lundi.` : ""}</p>
+    </section>
+    <section class="carte valeur">
+      <h2>Ce que ça peut représenter</h2>
+      <p>Si ${Math.round(TAUX * 100)} % de ces sociétés signent une lettre de mission : <b>${k} dossier${k > 1 ? "s" : ""}</b>,
+      soit environ <b>${nb(k * PANIER)} € HT par an</b> de chiffre récurrent. Et le flux se renouvelle chaque trimestre.</p>
+      <p class="note">Hypothèse : ${nb(PANIER)} € HT d'honoraires annuels par dossier. À ajuster avec vos chiffres.</p>
+    </section>
+    <section class="carte cta">
+      <h2>On en parle 15 minutes ?</h2>
+      <p>Je vous montre comment recevoir ces sociétés chaque lundi, avec le courrier qui va avec. Par téléphone, ou je passe au cabinet.</p>
+      <a class="bouton" href="mailto:${CONTACT}?subject=${sujet}">Répondre par e-mail</a>
+      ${TEL ? `<a class="bouton" href="tel:${TEL.replace(/\s/g, "")}">Appeler</a>` : ""}
+      <p class="note">Données publiques du BODACC (licence ouverte). Aucune donnée personnelle collectée sur cette page.</p>
+    </section>`;
+}
+
+main().catch(e => {
+  $("titre").textContent = "Audit indisponible";
+  $("sous").textContent = `Impossible de calculer l'audit (${e.message}). Réessayez dans un instant.`;
+});
+</script>
+</body>
+</html>
